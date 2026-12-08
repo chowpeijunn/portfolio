@@ -548,7 +548,7 @@ body.clip-reordering, body.clip-reordering * { cursor: grabbing !important; user
   <button class="btn btn-ghost" onclick="openGridView()">⊞ Arrange</button>
   <button class="btn btn-ghost" onclick="window.open('/admin/compress', '_blank')" title="Shrink a video so it fits the upload — runs in your browser">🎞 Compress video</button>
   <button class="btn btn-ghost" onclick="window.open('/', '_blank')">View Site</button>
-  <button class="btn btn-primary" onclick="saveAll()">Save</button>
+  <button class="btn btn-primary" onclick="saveAndPublish()">Save</button>
   <button class="btn" style="background:#22c55e;color:#fff" onclick="saveAndPublish()">Save &amp; Publish ↗</button>
   <button class="btn btn-ghost" id="ghTokenBtn" onclick="promptGhToken()" title="Set GitHub token for uploads" style="font-size:11px;padding:6px 10px;">🔑 Token</button>
 </div>
@@ -805,7 +805,7 @@ function renderEditor() {
   const thumbSrc = p.thumb || '';
   const isUrl = thumbSrc.startsWith('http');
   const thumbPreview = thumbSrc
-    ? `<img class="thumb-preview" src="${thumbSrc}" onerror="this.className='thumb-preview-placeholder';this.outerHTML='<div class=\\'thumb-preview-placeholder\\'>broken link</div>'" alt="">`
+    ? `<img class="thumb-preview" src="${_thumbLocalUrls[thumbSrc] || thumbSrc}" onerror="this.className='thumb-preview-placeholder';this.outerHTML='<div class=\\'thumb-preview-placeholder\\'>broken link</div>'" alt="">`
     : `<div class="thumb-preview-placeholder">no thumbnail</div>`;
 
   editor.innerHTML = `
@@ -2218,6 +2218,12 @@ function pickSourceVideo() {
       if (!project.sourceVideos.includes(uploadPath)) project.sourceVideos.push(uploadPath);
       project.sourceVideo = project.sourceVideos[0];
 
+      if (!(project.thumb || '').trim()) {
+        set(96, 'Picking a thumbnail from the video…');
+        try { await autoThumb(projectIdx, { videoUrl: _srcBlobUrls[uploadPath], retry: true }); }
+        catch (_) { /* no thumbnail this time — the save still goes ahead */ }
+      }
+
       if (selectedIdx === projectIdx) renderEditor();
       markDirty();
 
@@ -2847,6 +2853,183 @@ function detectLetterbox(ctx, w, h) {
   return { top, bottom };
 }
 
+// Draw a video frame or image as a thumbnail: letterbox bars cropped (always for a
+// cover image, for weddings when it's a video frame), at most 1600px wide.
+function renderThumbCanvas(src, w0, h0, p, cropBars) {
+  const full = document.createElement('canvas');
+  full.width = w0; full.height = h0;
+  const fctx = full.getContext('2d');
+  fctx.drawImage(src, 0, 0, w0, h0);
+
+  // Wedding films are usually letterboxed (black bars top & bottom). Detect and
+  // crop them out so the thumbnail fills the card instead of showing the bars.
+  let sy = 0, sh = h0, cropped = false;
+  const isWedding = (p.category === 'weddings') ||
+    (Array.isArray(p.tags) && p.tags.map(t => String(t).toLowerCase()).includes('weddings'));
+  if (cropBars || isWedding) {
+    try {
+      const box = detectLetterbox(fctx, w0, h0);
+      if (box) { sy = box.top; sh = box.bottom - box.top; cropped = true; }
+    } catch (e) { /* pixel read failed → keep the full frame */ }
+  }
+
+  const maxW = 1600;
+  let w = w0, h = sh;
+  if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  canvas.getContext('2d').drawImage(full, 0, sy, w0, sh, 0, 0, w, h);
+  return { canvas, cropped };
+}
+
+// ── Auto thumbnail ───────────────────────────────────────────
+// A project with no thumbnail gets one picked for it, so every card on the site
+// has a picture: a frame from its source video (the most detailed of a few points
+// through it, so never a fade to black), else its YouTube or Vimeo cover. It's
+// saved to the thumbnail library like any other; choosing or uploading your own
+// replaces it as usual.
+const _autoThumbTried = new WeakSet();   // projects already attempted this session
+const _thumbLocalUrls = {};              // path → blob URL, so it shows before the deploy lands
+
+function waitFor(el, ev, ms) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${ev} timed out`)), ms);
+    el.addEventListener(ev, () => { clearTimeout(t); resolve(); }, { once: true });
+  });
+}
+
+// Load a video and leave it parked on its most detailed frame among 20/35/50/65%.
+async function bestFrameVideo(url) {
+  const vid = document.createElement('video');
+  vid.muted = true; vid.playsInline = true; vid.preload = 'auto'; vid.src = url;
+  await waitFor(vid, 'loadeddata', 30000);
+  const dur = isFinite(vid.duration) ? vid.duration : 0;
+  const times = dur > 2 ? [0.2, 0.35, 0.5, 0.65].map(f => f * dur) : [dur / 2];
+  const probe = document.createElement('canvas');
+  probe.width = 64; probe.height = 36;
+  const pctx = probe.getContext('2d', { willReadFrequently: true });
+  let best = times[0], bestScore = -Infinity, bestMean = 0;
+  for (const t of times) {
+    vid.currentTime = t;
+    await waitFor(vid, 'seeked', 15000);
+    pctx.drawImage(vid, 0, 0, 64, 36);
+    const px = pctx.getImageData(0, 0, 64, 36).data;
+    let sum = 0, sq = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const l = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      sum += l; sq += l * l;
+    }
+    const n = px.length / 4, mean = sum / n, sd = Math.sqrt(Math.max(0, sq / n - mean * mean));
+    const score = sd - (mean < 30 || mean > 225 ? 100 : 0);   // detail, minus a penalty for near-black/white
+    if (score > bestScore) { bestScore = score; best = t; bestMean = mean; }
+  }
+  // Every sample black: the tab was hidden (browsers stop drawing video then) or the
+  // video really is dark — don't save a black thumbnail; the next save tries again.
+  if (bestMean < 30) throw new Error('no usable frame');
+  if (Math.abs(vid.currentTime - best) > 0.01) {
+    vid.currentTime = best;
+    await waitFor(vid, 'seeked', 15000);
+  }
+  return vid;
+}
+
+// The project's YouTube or Vimeo cover image, as { img, from }, or null.
+async function coverImage(p) {
+  const bitmap = async url => {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) return null;
+      const img = await createImageBitmap(await r.blob());
+      return img.width > 120 ? img : null;   // YouTube's "no image" placeholder is 120px
+    } catch (_) { return null; }
+  };
+  const video = p.video || '';
+  const yt = getYtVideoId(video);
+  if (yt) {
+    for (const size of ['maxresdefault', 'hq720', 'sddefault', 'hqdefault']) {
+      const img = await bitmap(`https://i.ytimg.com/vi/${yt}/${size}.jpg`);
+      if (img) return { img, from: 'its YouTube cover' };
+    }
+  }
+  if (/vimeo\.com\//.test(video)) {
+    try {
+      const r = await fetch(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(video)}&width=1280`);
+      const j = r.ok ? await r.json() : {};
+      const img = j.thumbnail_url ? await bitmap(j.thumbnail_url) : null;
+      if (img) return { img, from: 'its Vimeo cover' };
+    } catch (_) { /* no cover */ }
+  }
+  return null;
+}
+
+// Pick, upload and set a thumbnail for a project that has none. videoUrl: a video
+// already in hand (a source just uploaded); retry: try again even if this session
+// already tried. Returns where it came from, or null if nothing was set.
+async function autoThumb(projectIdx, { videoUrl, retry } = {}) {
+  const p = data.projects[projectIdx];
+  if (!p || (p.thumb || '').trim() || (_autoThumbTried.has(p) && !retry)) return null;
+  if (!getGhToken()) return null;
+  _autoThumbTried.add(p);
+
+  let canvas = null, from = '';
+  const src = getAllSources(p)[0] || '';
+  if (videoUrl || src) {
+    try {
+      const vid = await bestFrameVideo(videoUrl || await sourceBlobUrl(src));
+      ({ canvas } = renderThumbCanvas(vid, vid.videoWidth, vid.videoHeight, p, false));
+      from = 'a frame of its video';
+      vid.removeAttribute('src'); vid.load();
+    } catch (_) { canvas = null; }
+  }
+  if (!canvas) {
+    const cover = await coverImage(p);
+    if (cover) {
+      ({ canvas } = renderThumbCanvas(cover.img, cover.img.width, cover.img.height, p, true));
+      from = cover.from;
+    }
+  }
+  if (!canvas) { _autoThumbTried.delete(p); return null; }   // try again on the next save
+
+  const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.85));
+  if (!blob) { _autoThumbTried.delete(p); return null; }
+  const name = sanitizeFilename(((p.title || 'project') + '-auto-' + Date.now().toString(36)) + '.jpg');
+  const uploadPath = `assets/thumbs/${name}`;
+  await githubPut(uploadPath, await blobToBase64(blob), name);
+  if ((p.thumb || '').trim()) return null;   // you picked one meanwhile — keep yours
+  _thumbLocalUrls[uploadPath] = URL.createObjectURL(blob);
+  if (!thumbFiles.includes(name)) thumbFiles.unshift(name);
+  p.thumb = uploadPath;
+  markDirty(projectIdx);
+  renderList();
+  if (selectedIdx === projectIdx) renderEditor();
+  return from;
+}
+
+// Before a save: give every project that has a video but no thumbnail one.
+async function autoFillThumbs() {
+  const todo = [];
+  data.projects.forEach((p, i) => {
+    const hasVideo = getAllSources(p).length || getYtVideoId(p.video || '') || /vimeo\.com\//.test(p.video || '');
+    if (hasVideo && !(p.thumb || '').trim() && !_autoThumbTried.has(p)) todo.push(i);
+  });
+  if (!todo.length || !getGhToken()) return;
+  const toast = makeOpToast('autoThumbToast', todo.length > 1 ? `Picking ${todo.length} thumbnails` : 'Picking a thumbnail');
+  const done = [], missed = [];
+  for (const [k, i] of todo.entries()) {
+    const title = data.projects[i].title || 'Untitled';
+    toast.setProgress(k / todo.length * 100, `${esc(title)}…`);
+    try {
+      const from = await autoThumb(i);
+      if (from) done.push(`${esc(title)} (${from})`); else missed.push(esc(title));
+    } catch (_) { missed.push(esc(title)); }
+  }
+  const msg = (done.length ? `✓ Thumbnail set for ${done.join(', ')} — change it anytime.` : '')
+    + (missed.length ? ` Couldn't pick one for ${missed.join(', ')}.` : '');
+  toast.setProgress(100, msg.trim(), missed.length ? 'error' : 'success');
+  toast.allowDismiss();
+  if (!missed.length) setTimeout(() => toast.close(), 8000);
+}
+
 async function captureFrameThumb() {
   const vid    = document.getElementById('frameGrabVid');
   const status = document.getElementById('frameGrabStatus');
@@ -2874,31 +3057,7 @@ async function captureFrameThumb() {
     toast.setProgress(pct, m, state);
   };
 
-  // Draw the full frame at native resolution first (needed for letterbox detection).
-  const full = document.createElement('canvas');
-  full.width = vid.videoWidth; full.height = vid.videoHeight;
-  const fctx = full.getContext('2d');
-  fctx.drawImage(vid, 0, 0, full.width, full.height);
-
-  // Wedding films are usually letterboxed (black bars top & bottom). Detect and
-  // crop them out so the thumbnail fills the card instead of showing the bars.
-  let sx = 0, sy = 0, sw = full.width, sh = full.height, cropped = false;
-  const isWedding = (p.category === 'weddings') ||
-    (Array.isArray(p.tags) && p.tags.map(t => String(t).toLowerCase()).includes('weddings'));
-  if (isWedding) {
-    try {
-      const box = detectLetterbox(fctx, full.width, full.height);
-      if (box) { sy = box.top; sh = box.bottom - box.top; cropped = true; }
-    } catch (e) { /* pixel read failed → keep the full frame */ }
-  }
-
-  // Output canvas: the (cropped) region, scaled down to at most 1600px wide.
-  const maxW = 1600;
-  let w = sw, h = sh;
-  if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
-  const canvas = document.createElement('canvas');
-  canvas.width = w; canvas.height = h;
-  canvas.getContext('2d').drawImage(full, sx, sy, sw, sh, 0, 0, w, h);
+  const { canvas, cropped } = renderThumbCanvas(vid, vid.videoWidth, vid.videoHeight, p, false);
 
   stage(15, 'Capturing frame…');
   const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
@@ -2934,6 +3093,7 @@ async function captureFrameThumb() {
 // ── SAVE & PUBLISH ────────────────────────────────────────
 
 async function saveAndPublish() {
+  await autoFillThumbs();   // no project is saved without a picture if it has a video
   await saveAll();
 }
 
@@ -2945,7 +3105,7 @@ function esc(s) {
 
 /// Keyboard shortcut: Cmd+S to save
 document.addEventListener('keydown', e => {
-  if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); saveAll(); }
+  if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); saveAndPublish(); }
 });
 
 function getGhToken() { return localStorage.getItem('adminGhToken') || ''; }
