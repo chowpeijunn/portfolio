@@ -2626,6 +2626,28 @@
         "assets/sources/compressed_261120_mbs-family-spaces_main_dir-cut_digital_master.mp4"
       ],
       "sourceVideo": "assets/sources/compressed_261120_mbs-family-spaces_main_dir-cut_digital_master.mp4"
+    },
+    {
+      "slot": "after",
+      "title": "CNY Lock N' Loaded",
+      "category": "tvc",
+      "tags": [
+        "tvc"
+      ],
+      "thumb": "assets/thumbs/thumbnail_cny-lock-n-loaded.jpg",
+      "video": "",
+      "client": "Pizza Hut",
+      "credits": [
+        [
+          "Work",
+          "Online | Look + Cleanups"
+        ],
+        [
+          "Production",
+          "Abundant Productions"
+        ]
+      ],
+      "year": "2026 "
     }
   ],
   "categoryDefaults": {
