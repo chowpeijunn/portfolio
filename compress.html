@@ -238,7 +238,9 @@ class ProResDecoder extends CustomVideoDecoder {
       liveEngines.add(ff);
       const eng = { ff, log: [], tail: Promise.resolve() };
       ff.on('log', ({ message }) => { eng.log.push(message); if (eng.log.length > 6) eng.log.shift(); });
-      await withTimeout(ff.load({ coreURL, wasmURL }), 30_000, ENGINE_STUCK);
+      // ?v= so browsers that cached worker.js before /vendor got its COEP header fetch it fresh
+      // (a 304 revalidation doesn't carry the header, so the stale copy would stay blocked).
+      await withTimeout(ff.load({ coreURL, wasmURL, classWorkerURL: '/vendor/ffmpeg-0.12.15/worker.js?v=2' }), 30_000, ENGINE_STUCK);
       await ff.createDir('/in');
       await ff.mount('WORKERFS', { files: [job.file] }, '/in');   // reads the file in place, no copy
       return eng;
