@@ -2654,7 +2654,14 @@
       "sourceVideos": [
         "assets/sources/compressed2_clean_261217_pizza-hut-cny-2027_30s_16x9_price_digital_master.mp4"
       ],
-      "sourceVideo": "assets/sources/compressed2_clean_261217_pizza-hut-cny-2027_30s_16x9_price_digital_master.mp4"
+      "sourceVideo": "assets/sources/compressed2_clean_261217_pizza-hut-cny-2027_30s_16x9_price_digital_master.mp4",
+      "clips": [
+        {
+          "label": "",
+          "start": "",
+          "end": ""
+        }
+      ]
     }
   ],
   "categoryDefaults": {
