@@ -2657,9 +2657,14 @@
       "sourceVideo": "assets/sources/compressed2_clean_261217_pizza-hut-cny-2027_30s_16x9_price_digital_master.mp4",
       "clips": [
         {
-          "label": "",
-          "start": "",
-          "end": ""
+          "label": "Sonic Waves distortion effect",
+          "start": "15.332",
+          "end": "19.549"
+        },
+        {
+          "label": "Skin touchups and cleanup",
+          "start": "20.875",
+          "end": "25.676"
         }
       ]
     }
