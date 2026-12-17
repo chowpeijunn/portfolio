@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23E8E6DF'/><text x='50%25' y='50%25' dominant-baseline='central' text-anchor='middle' font-family='Arial,sans-serif' font-weight='700' font-size='14' fill='%230C0E1A'>PJ</text></svg>">
-<title>Compress / Convert Video — Portfolio Admin</title>
+<title>Compress Video — Portfolio Admin</title>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 /* Same palette as the admin */
@@ -39,7 +39,6 @@ main { max-width: 760px; margin: 28px auto; padding: 0 16px 60px; display: flex;
 
 .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .row > label { width: 110px; color: var(--muted); }
-.mode-hint { margin: -4px 0 16px 122px; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .seg button { background: transparent; color: var(--text); border: 0; padding: 7px 14px; cursor: pointer; font: inherit; }
 .seg button + button { border-left: 1px solid var(--border); }
@@ -73,8 +72,8 @@ video { width: 100%; border-radius: 6px; background: #000; margin-top: 12px; }
 </head>
 <body>
 <div class="topbar">
-  <div class="topbar-title">Compress / Convert</div>
-  <div class="topbar-sub">Shrink a video for the admin, or turn a .mov into an .mp4 · runs on this computer — nothing is uploaded</div>
+  <div class="topbar-title">Compress Video</div>
+  <div class="topbar-sub">Any .mov or .mp4 (ProRes too) → an .mp4 that fits the admin upload · runs on this computer — nothing is uploaded</div>
   <div class="topbar-spacer"></div>
   <a class="back" href="/admin">← Back to admin</a>
 </div>
@@ -104,18 +103,10 @@ video { width: 100%; border-radius: 6px; background: #000; margin-top: 12px; }
 
     <div id="settings" style="margin-top:18px">
       <div class="row">
-        <label>Mode</label>
-        <div class="seg" id="modeSeg">
-          <button data-mode="compress">Compress for the admin</button>
-          <button data-mode="convert">Convert to MP4</button>
-        </div>
-      </div>
-      <div class="hint mode-hint" id="modeHint"></div>
-      <div class="row">
         <label>Resolution</label>
         <div class="seg" id="resSeg"></div>
       </div>
-      <div class="row" id="maxRow">
+      <div class="row">
         <label>Max file size</label>
         <input type="number" id="maxMB" value="34" min="5" max="500" step="1"> <span>MB</span>
         <span class="hint">Admin uploads must stay under ~36 MB.</span>
@@ -150,9 +141,9 @@ video { width: 100%; border-radius: 6px; background: #000; margin-top: 12px; }
     <video id="preview" controls playsinline></video>
     <div class="actions">
       <a class="btn btn-primary" id="downloadBtn" download>Download</a>
-      <button class="btn" id="againBtn">Do another file</button>
+      <button class="btn" id="againBtn">Compress another</button>
     </div>
-    <div class="hint" style="margin-top:12px" id="nextHint">Next: in the admin, open the project and use <b>+ Upload source</b>.</div>
+    <div class="hint" style="margin-top:12px">Next: in the admin, open the project and use <b>+ Upload source</b>.</div>
   </div>
 </main>
 
@@ -167,8 +158,7 @@ import { FFmpeg } from '/vendor/ffmpeg-0.12.15/index.js';
 
 const $ = id => document.getElementById(id);
 const MB = 1024 * 1024;
-const AUDIO_BPS = 128_000;          // compress mode
-const CONVERT_AUDIO_BPS = 256_000;  // convert mode: transparent AAC
+const AUDIO_BPS = 128_000;
 const CAP = { 720: 3_500_000, 1080: 8_000_000 };   // more than this buys nothing visible
 const show = (el, on = true) => el.classList.toggle('hidden', !on);
 const fmtTime = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -179,11 +169,9 @@ const CODEC_NAMES = { avc: 'H.264', hevc: 'HEVC', vp8: 'VP8', vp9: 'VP9', av1: '
   aac: 'AAC', opus: 'Opus', mp3: 'MP3', flac: 'FLAC', vorbis: 'Vorbis' };
 const codecName = c => !c ? 'Unknown' : (CODEC_NAMES[c] || (/^pcm/.test(c) ? 'PCM' : c.toUpperCase()));
 
-const MODE_KEY = 'compressPage.mode';
 let state = { file: null, input: null, duration: 0, srcW: 0, srcH: 0, fps: 0, hasAudio: false,
-              vcodec: null, acodec: null, aChannels: 2, isProRes: false, alpha: false, canCopy: false,
-              full: null, mode: localStorage.getItem(MODE_KEY) === 'convert' ? 'convert' : 'compress',
-              res: 720, cres: 'orig', keepAudio: true, conversion: null, outUrl: null };
+              vcodec: null, acodec: null, aChannels: 2, isProRes: false, alpha: false,
+              res: 720, keepAudio: true, conversion: null, outUrl: null };
 
 // ---- ProRes engine ------------------------------------------------------
 // Browsers can't decode ProRes (Chrome and Safari alike). For those files only, ffmpeg
@@ -201,7 +189,7 @@ const withTimeout = (p, ms, msg) => {
   let t;
   return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(msg)), ms); })]).finally(() => clearTimeout(t));
 };
-const ENGINE_STUCK = "The ProRes engine didn't respond. Reload the page and try again — or right-click the file in Finder → Quick Actions → Convert to MP4.";
+const ENGINE_STUCK = "The ProRes engine didn't respond. Reload the page and try again — or right-click the file in Finder → Quick Actions → Compress to MP4.";
 let engineFiles = null;
 function engineUrls() {
   engineFiles ??= (async () => {
@@ -325,7 +313,7 @@ $('otherBtn').onclick = $('againBtn').onclick = () => reset();
 function reset() {
   if (state.input) { try { state.input.dispose(); } catch {} }
   if (state.outUrl) URL.revokeObjectURL(state.outUrl);
-  state = { ...state, file: null, input: null, conversion: null, outUrl: null, full: null };
+  state = { ...state, file: null, input: null, conversion: null, outUrl: null };
   $('preview').removeAttribute('src');
   show($('setupCard'), false); show($('progressCard'), false); show($('resultCard'), false);
   show($('pickCard'));
@@ -351,7 +339,6 @@ async function loadFile(file) {
     state.vcodec = vt.codec; state.acodec = at?.codec || null; state.aChannels = at?.numberOfChannels || 2;
     state.vId = vt.id; state.aId = at?.id ?? null; state.aRate = at?.sampleRate || 48000;
     state.isProRes = vt.codec === 'prores';
-    state.canCopy = vt.codec === 'avc' || vt.codec === 'hevc';
     state.fps = 0;
     try { const st = await vt.computePacketStats(60); state.fps = st.averagePacketRate || 0; } catch {}
     // ProRes 4444 (ap4h / ap4x) is the flavour that can carry transparency.
@@ -369,9 +356,8 @@ async function loadFile(file) {
       throw new Error(`Browsers can't read ${what}. Export an H.264 or ProRes master from Premiere/Resolve instead — or send this file to Claude.`);
     }
 
-    state.full = await largestEncodable();
     show($('audioRow'), state.hasAudio);
-    setMode(state.mode);
+    renderRes();
   } catch (e) {
     $('readError').innerHTML = `<span class="t">Can't use this file</span>${e.message}`;
     show($('readError')); show($('settings'), false); show($('engineNote'), false);
@@ -384,64 +370,17 @@ function fitShort(short) {
   const s = Math.min(1, short / Math.min(state.srcW, state.srcH));
   return { w: even(state.srcW * s), h: even(state.srcH * s) };
 }
-function fitBox(long, short) {
-  const s = Math.min(1, long / Math.max(state.srcW, state.srcH), short / Math.min(state.srcW, state.srcH));
-  return { w: even(state.srcW * s), h: even(state.srcH * s) };
-}
 const fps = () => state.fps || 25;
-// "Full quality" H.264: ~0.3 bits per pixel per frame — about 15 Mbps for 1080p25, 60 Mbps for 4K.
-// (Hardware encoders need this much to keep film grain; measured SSIM ≈ 0.98 on a grainy master.)
-const hqBps = (w, h) => Math.round(Math.max(8e6, Math.min(80e6, w * h * fps() * 0.3)));
-// Full size if this browser's H.264 encoder takes it; otherwise the biggest it does (very large masters).
-async function largestEncodable() {
-  const tries = [{ w: even(state.srcW), h: even(state.srcH) }, fitBox(3840, 2160), fitBox(1920, 1080)];
-  for (const t of tries) {
-    if (await canEncodeVideo('avc', { width: t.w, height: t.h, bitrate: hqBps(t.w, t.h) }).catch(() => false)) return t;
-  }
-  return fitShort(1080);
-}
-const copying = () => state.mode === 'convert' && state.cres === 'orig' && state.canCopy;
-function outSize() {
-  if (state.mode === 'convert') {
-    if (state.cres === 'orig') return state.canCopy ? { w: state.srcW, h: state.srcH } : state.full;
-    return fitShort(1080);
-  }
-  return fitShort(state.res);
-}
+const outSize = () => fitShort(state.res);
 
 // ---- settings + estimate ------------------------------------------------
-const MODE_HINTS = {
-  compress: 'Smaller file for <b>+ Upload source</b> in the admin (720p or 1080p, under your size limit).',
-  convert: 'Same picture, full quality — just an .mp4 instead of a .mov. For sending or uploading anywhere.',
-};
-function setMode(m) {
-  state.mode = m;
-  localStorage.setItem(MODE_KEY, m);
-  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
-  $('modeHint').innerHTML = MODE_HINTS[m];
-  $('goBtn').textContent = m === 'convert' ? 'Convert to MP4' : 'Compress';
-  show($('maxRow'), m === 'compress');
-  renderRes();
-}
-document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
-
 function renderRes() {
   const seg = $('resSeg');
   const short = Math.min(state.srcW, state.srcH);
-  if (state.mode === 'compress') {
-    if (short <= 720) state.res = 720;
-    seg.innerHTML = `<button data-res="720">720p (recommended)</button><button data-res="1080" ${short > 720 ? '' : 'disabled'}>1080p</button>`;
-    seg.querySelectorAll('button').forEach(b => b.onclick = () => { state.res = +b.dataset.res; renderRes(); });
-    seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.res === state.res));
-  } else {
-    if (short <= 1080) state.cres = 'orig';
-    const f = state.canCopy ? { w: state.srcW, h: state.srcH } : state.full;
-    const shrunk = !state.canCopy && (f.w !== even(state.srcW) || f.h !== even(state.srcH));
-    seg.innerHTML = `<button data-res="orig">Full size · ${f.w}×${f.h}${shrunk ? ' (largest H.264 allows)' : ''}</button>` +
-      (short > 1080 ? `<button data-res="1080">1080p</button>` : '');
-    seg.querySelectorAll('button').forEach(b => b.onclick = () => { state.cres = b.dataset.res === 'orig' ? 'orig' : 1080; renderRes(); });
-    seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.res === 'orig') === (state.cres === 'orig')));
-  }
+  if (short <= 720) state.res = 720;
+  seg.innerHTML = `<button data-res="720">720p (recommended)</button><button data-res="1080" ${short > 720 ? '' : 'disabled'}>1080p</button>`;
+  seg.querySelectorAll('button').forEach(b => b.onclick = () => { state.res = +b.dataset.res; renderRes(); });
+  seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.res === state.res));
   updateEstimate();
 }
 document.querySelectorAll('#audioSeg button').forEach(b => b.onclick = () => {
@@ -452,12 +391,6 @@ document.querySelectorAll('#audioSeg button').forEach(b => b.onclick = () => {
 $('maxMB').oninput = updateEstimate;
 
 function plan(maxMB = +$('maxMB').value || 34) {
-  const { w, h } = outSize();
-  if (state.mode === 'convert') {
-    const audioBps = state.hasAudio && state.keepAudio ? CONVERT_AUDIO_BPS : 0;
-    const videoBps = hqBps(w, h);
-    return { videoBps, audioBps, estBytes: (videoBps + audioBps) * state.duration / 8, maxBytes: Infinity };
-  }
   const audioBps = state.hasAudio && state.keepAudio ? AUDIO_BPS : 0;
   // 6% headroom for the container and for the encoder landing a little over target
   const raw = (maxMB * MB * 0.94 * 8) / state.duration - audioBps;
@@ -475,39 +408,31 @@ function engineEstimate() {
 }
 
 function updateEstimate() {
-  if (!state.duration || !state.full) return;
+  if (!state.duration) return;
   const { videoBps, estBytes, maxBytes } = plan();
   const { w, h } = outSize();
-  const audioTxt = !(state.hasAudio && state.keepAudio) ? ''
-    : state.mode === 'convert' && state.acodec === 'aac' ? ' + original audio' : ` + ${state.mode === 'convert' ? 256 : 128} kbps audio`;
 
   // ProRes needs the engine — say so, with a rough time (it's the slow part).
-  show($('engineNote'), state.isProRes && !copying());
+  show($('engineNote'), state.isProRes);
   if (state.isProRes) {
     $('engineNote').innerHTML = `<span class="t">ProRes master</span>Browsers can't read ProRes on their own, so this page loads a
       video engine to decode it (a 32 MB download the first time). Expect <b>${engineEstimate()}</b> on this computer.` +
       (state.alpha ? `<br>If it has transparency, those areas become <b>black</b> — MP4 can't keep transparency.` : '') +
-      (state.duration > 180 ? `<br>For long or 4K masters, right-click the file in Finder → <b>Quick Actions → Convert to MP4</b> is much faster.` : '');
+      (state.duration > 180 ? `<br>For long or 4K masters, right-click the file in Finder → <b>Quick Actions → Compress to MP4</b> is much faster.` : '');
   }
 
-  if (state.mode === 'convert') {
-    $('estimate').innerHTML = copying()
-      ? `${w}×${h} · <span class="q-good">No re-encode</span> — the video is copied as-is${audioTxt}. Takes seconds.`
-      : `${w}×${h} · ${(videoBps / 1e6).toFixed(0)} Mbps H.264${audioTxt} → about <b>${fmtMB(estBytes)}</b> · <span class="q-good">Full quality</span>`;
-    return;
-  }
   const kbps = Math.round(videoBps / 1000);
   // Rough quality guide for H.264 at these sizes
   const good = state.res === 720 ? 2000 : 4500, ok = state.res === 720 ? 1200 : 2800;
   const q = kbps >= good ? ['q-good', 'Looks great'] : kbps >= ok ? ['q-ok', 'Good — slightly soft on fast motion']
           : ['q-low', 'Soft — this is a long video for this size'];
   const over = estBytes > maxBytes;
-  $('estimate').innerHTML = `${w}×${h} · ${kbps.toLocaleString()} kbps video${audioTxt}
+  $('estimate').innerHTML = `${w}×${h} · ${kbps.toLocaleString()} kbps video${state.hasAudio && state.keepAudio ? ' + 128 kbps audio' : ''}
     → about <b>${fmtMB(Math.min(estBytes, maxBytes))}</b> · <span class="${q[0]}">${q[1]}</span>
     ${over ? '<br><span class="q-low">Very long for this size — the result may come out larger.</span>' : ''}`;
 }
 
-// ---- compress / convert -------------------------------------------------
+// ---- compress -----------------------------------------------------------
 $('goBtn').onclick = () => run();
 $('cancelBtn').onclick = async () => { if (state.conversion) await state.conversion.cancel(); };
 
@@ -540,29 +465,23 @@ function aacDelay(sr, bitrate) {
 
 async function audioConfig() {
   if (!(state.hasAudio && state.keepAudio)) return { discard: true };
-  const bitrate = state.mode === 'convert' ? CONVERT_AUDIO_BPS : AUDIO_BPS;
+  const bitrate = AUDIO_BPS;
   const aacOk = await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48000, bitrate }).catch(() => false);
-  // Convert: AAC is copied untouched (any bitrate option would force a re-encode);
-  // PCM etc. becomes 256 kbps AAC (MP4 players don't like PCM).
-  if (state.mode === 'convert' && state.acodec === 'aac') return {};
   if (!aacOk) return { codec: 'aac' };   // can only copy an existing AAC track
   const lead = await aacDelay(state.aRate, bitrate);
   const process = lead ? s => { s.setTimestamp(s.timestamp - lead); return s; } : undefined;
-  if (state.mode === 'convert') return { codec: 'aac', bitrate, process, ...(state.aChannels > 2 ? { numberOfChannels: 2 } : {}) };
-  // Compress: always re-encode to 128 kbps (masters often carry 320 kbps or PCM).
+  // Always re-encode to 128 kbps stereo (masters often carry 320 kbps or PCM).
   return { codec: 'aac', bitrate, numberOfChannels: 2, forceTranscode: true, process };
 }
 
 async function run(retryBps) {
-  const convert = state.mode === 'convert';
   const p = plan();
   const videoBps = retryBps || p.videoBps;
   const { w, h } = outSize();
-  const verb = convert ? 'Convert' : 'Compress';
   show($('setupCard'), false); show($('progressCard')); show($('resultCard'), false);
-  $('pTitle').textContent = retryBps ? 'Re-compressing a little smaller…' : `${verb}ing…`;
+  $('pTitle').textContent = retryBps ? 'Re-compressing a little smaller…' : 'Compressing…';
   $('pFill').classList.remove('done'); $('pFill').style.width = '0%'; $('pPct').textContent = '0%';
-  $('pLabel').textContent = state.isProRes && !copying() ? 'Loading the ProRes engine…' : 'Starting…';
+  $('pLabel').textContent = state.isProRes ? 'Loading the ProRes engine…' : 'Starting…';
 
   let wake = null;
   try { wake = await navigator.wakeLock?.request('screen'); } catch {}
@@ -574,8 +493,8 @@ async function run(retryBps) {
     proresJob = { file: state.file, w, h, alpha: state.alpha, duration: state.duration };
 
     // Only the main picture and main sound (like ffmpeg -map 0:v:0 -map 0:a:0) — iPhones add a spatial-audio
-    // track and masters can carry stems or timecode, none of which belong in a delivery .mp4.
-    const videoCfg = copying() ? {} : { width: w, height: h, fit: 'contain', codec: 'avc', bitrate: videoBps, forceTranscode: true };
+    // track and masters can carry stems or timecode, none of which belong in a source .mp4.
+    const videoCfg = { width: w, height: h, fit: 'contain', codec: 'avc', bitrate: videoBps, forceTranscode: true };
     const audioCfg = await audioConfig();
     const conv = await Conversion.init({
       input, output,
@@ -618,7 +537,7 @@ async function run(retryBps) {
     if (e instanceof ConversionCanceledError || e?.name === 'ConversionCanceledError') {
       $('readError').innerHTML = '<span class="t">Cancelled</span>Nothing was saved.';
     } else {
-      $('readError').innerHTML = `<span class="t">${verb} failed</span>${e?.message || e}`;
+      $('readError').innerHTML = `<span class="t">Compression failed</span>${e?.message || e}`;
     }
     show($('readError'));
   } finally {
@@ -630,14 +549,13 @@ async function run(retryBps) {
 }
 
 function finish(blob, w, h, secs, maxBytes) {
-  const convert = state.mode === 'convert';
   show($('progressCard'), false); show($('resultCard'));
   if (state.outUrl) URL.revokeObjectURL(state.outUrl);
   state.outUrl = URL.createObjectURL(blob);
   $('preview').src = state.outUrl + '#t=0.5';   // show a real frame, not black
   const base = state.file.name.replace(/\.[^.]+$/, '');
-  // Always "Compressed_" up front (both modes — the user's naming rule) so it reads at a glance
-  // in a file list; no double prefix on a re-run.
+  // "Compressed_" up front (the user's naming rule) so it reads at a glance in a file list;
+  // no double prefix on a re-run.
   const name = /^compressed_/i.test(base) ? `${base}.mp4` : `Compressed_${base}.mp4`;
   const dl = $('downloadBtn');
   dl.href = state.outUrl; dl.download = name; dl.textContent = `Download ${fmtMB(blob.size)}`;
@@ -646,7 +564,6 @@ function finish(blob, w, h, secs, maxBytes) {
   $('resultNote').innerHTML = `<span class="t">${fits ? '✓ Done' : 'Done — but over your size limit'}</span>
     ${fmtMB(state.file.size)} → <b>${fmtMB(blob.size)}</b> · ${w}×${h} · ${fmtTime(state.duration)} · took ${fmtTime(secs)}
     <br>Saved as “${name}”.${fits ? '' : ' Try a lower max size or 720p before uploading.'}`;
-  show($('nextHint'), !convert);
 }
 </script>
 </body>
