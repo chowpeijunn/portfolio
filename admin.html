@@ -731,7 +731,7 @@ function renderList() {
     item.innerHTML = `
       <span class="drag-handle" title="Drag to reorder">⠿</span>
       ${hasImg
-        ? `<img class="item-thumb" src="${thumbSrc}" onerror="this.style.display='none'" alt="">`
+        ? `<img class="item-thumb" src="${thumbImgSrc(thumbSrc)}" onerror="thumbFallback(this,'hide')" alt="">`
         : `<div class="item-thumb-placeholder">no thumb</div>`
       }
       <div class="item-info">
@@ -805,7 +805,7 @@ function renderEditor() {
   const thumbSrc = p.thumb || '';
   const isUrl = thumbSrc.startsWith('http');
   const thumbPreview = thumbSrc
-    ? `<img class="thumb-preview" src="${_thumbLocalUrls[thumbSrc] || thumbSrc}" onerror="this.className='thumb-preview-placeholder';this.outerHTML='<div class=\\'thumb-preview-placeholder\\'>broken link</div>'" alt="">`
+    ? `<img class="thumb-preview" src="${thumbImgSrc(thumbSrc)}" onerror="thumbFallback(this,'broken')" alt="">`
     : `<div class="thumb-preview-placeholder">no thumbnail</div>`;
 
   editor.innerHTML = `
@@ -935,7 +935,7 @@ function renderThumbGrid(currentThumb) {
     const jsPath = path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     return `<div class="thumb-opt ${sel ? 'selected' : ''}" data-path="${esc(path)}" onclick="pickThumb('${jsPath}')">
       <button class="thumb-del" title="Delete this image" onclick="deleteThumb('${jsPath}', event)">×</button>
-      <img src="${src}" loading="lazy" alt="${esc(file)}">
+      <img src="${_thumbLocalUrls[path] || src}" loading="lazy" alt="${esc(file)}" onerror="thumbFallback(this)">
       <div class="thumb-opt-label">${esc(file)}</div>
     </div>`;
   }).join('');
@@ -1182,9 +1182,9 @@ function updateThumbPreview(src) {
   if (src) {
     const img = document.createElement('img');
     img.className = 'thumb-preview';
-    img.src = src.startsWith('http') ? src : src.split('/').map(encodeURIComponent).join('/');
+    img.src = thumbImgSrc(src);
     img.alt = '';
-    img.onerror = () => { img.outerHTML = '<div class="thumb-preview-placeholder">broken link</div>'; };
+    img.onerror = () => thumbFallback(img, 'broken');
     existing.replaceWith(img);
   }
   const disp = document.querySelector('.thumb-path-display');
@@ -2748,50 +2748,69 @@ function compressImage(file, maxWidth = 1600, quality = 0.85) {
 
 async function handleUploadFile(file) {
   if (!file) return;
+  // Pin the project now — the upload is async, and it must land on the project you
+  // dropped it on even if you switch to another one meanwhile.
+  const projectIdx = selectedIdx;
+  const p = data.projects[projectIdx];
   const progress = document.getElementById('uploadProgress');
-  const showProgress = (msg, isErr) => {
-    if (!progress) return;
-    progress.textContent = msg;
-    progress.style.color = isErr ? 'var(--danger)' : 'var(--accent)';
-    progress.classList.add('visible');
+  const toast = makeOpToast('thumbToast-' + Date.now().toString(36), 'Thumbnail · ' + (p.title || 'project'));
+  const set = (pct, label, state = '') => {
+    toast.setProgress(pct, label, state === 'live' ? 'success' : state);
+    if (progress && selectedIdx === projectIdx) {
+      progress.textContent = String(label).replace(/<[^>]+>/g, '');
+      progress.style.color = state === 'error' ? 'var(--danger)' : 'var(--accent)';
+      progress.classList.add('visible');
+    }
   };
-
   const kb = n => `${Math.round(n / 1024)} KB`;
-  showProgress(`Compressing… (${kb(file.size)})`);
-
-  const { blob, name: uploadFilename } = await compressImage(file);
-  if (!blob) { showProgress('Compression failed — try a different image.', true); return; }
-
-  showProgress(`Uploading… (${kb(blob.size)})`);
-
-  const base64 = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = e => resolve(e.target.result.split(',')[1]);
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
 
   try {
-    const uploadPath = `assets/thumbs/${uploadFilename}`;
-    await githubPut(uploadPath, base64, uploadFilename);
+    set(5, `Compressing… (${kb(file.size)})`);
+    const { blob, name } = await compressImage(file);
+    if (!blob) throw new Error('compression failed — try a different image');
 
-    const filename = uploadFilename;
+    // Only one copy of each picture: if the library already has this exact image
+    // (under any name), use that file. Uploading the same name again replaces the
+    // old version, unless that name is another project's picture.
+    set(20, 'Checking your library…');
+    const lib = await listThumbsOnGitHub();
+    let filename = name, reused = false;
+    if (lib) {
+      const sha = await gitBlobSha(blob);
+      const match = lib.find(f => f.sha === sha);
+      if (match) { filename = match.name; reused = true; }
+      else if (lib.some(f => f.name === name) &&
+               data.projects.some((q, i) => i !== projectIdx && q.thumb === `assets/thumbs/${name}`)) {
+        filename = name.replace(/(\.[^.]+)$/, `-${Date.now().toString(36)}$1`);
+      }
+    }
+    const uploadPath = `assets/thumbs/${filename}`;
+    _thumbLocalUrls[uploadPath] = URL.createObjectURL(blob);   // show it now, before the deploy
+
+    if (!reused) {
+      set(40, `Uploading… (${kb(blob.size)})`);
+      await githubPut(uploadPath, await blobToBase64(blob), filename);
+    }
     if (!thumbFiles.includes(filename)) thumbFiles.unshift(filename);
-    pickThumb(uploadPath);
-    if (thumbGridVisible) renderEditor();   // show the new tile in the open picker
+    p.thumb = uploadPath;
+    markDirty(projectIdx);
+    renderList();
+    if (selectedIdx === projectIdx) {
+      updateThumbPreview(uploadPath);
+      document.querySelectorAll('.thumb-opt').forEach(el => el.classList.toggle('selected', el.dataset.path === uploadPath));
+      const urlInput = document.getElementById('thumbUrlInput');
+      if (urlInput) urlInput.value = '';
+      if (thumbGridVisible) renderEditor();   // show the new tile in the open picker
+    }
 
-    // The repo copy isn't served until the deploy finishes (~1 min), so preview
-    // the just-uploaded image from the local blob right away instead of a 404.
-    const localUrl = URL.createObjectURL(blob);
-    const pv = document.querySelector('.thumb-preview');
-    if (pv && pv.tagName === 'IMG') pv.src = localUrl;
-    const tileImg = document.querySelector(`.thumb-opt[data-path="${uploadPath}"] img`);
-    if (tileImg) tileImg.src = localUrl;
-
-    showProgress(`✓ Uploaded: ${filename} — live in ~1 min`);
-    setTimeout(() => { if (progress) progress.classList.remove('visible'); }, 4000);
+    set(95, reused
+      ? `✓ Already in your library as ${esc(filename)} — using that one (no duplicate uploaded). Click Save to publish.`
+      : `✓ Uploaded ${esc(filename)}. Click Save to publish.`, 'success');
+    toast.allowDismiss();
+    await srcUploadWaitLive(uploadPath, set);   // the image file itself: tells you once the site serves it
   } catch (err) {
-    showProgress('Upload failed: ' + err.message, true);
+    set(100, 'Upload failed: ' + (err.message || err), 'error');
+    toast.allowDismiss();
   }
 }
 
@@ -2890,6 +2909,51 @@ function renderThumbCanvas(src, w0, h0, p, cropBars) {
 // replaces it as usual.
 const _autoThumbTried = new WeakSet();   // projects already attempted this session
 const _thumbLocalUrls = {};              // path → blob URL, so it shows before the deploy lands
+
+// Where an admin <img> should load a thumbnail from: the copy in memory if it was
+// just made here, otherwise the site.
+function thumbImgSrc(path) {
+  if (!path) return '';
+  if (_thumbLocalUrls[path]) return _thumbLocalUrls[path];
+  return /^https?:/.test(path) ? path : path.split('/').map(encodeURIComponent).join('/');
+}
+
+// A thumbnail that isn't on the site yet — just uploaded, while Vercel deploys (a
+// few minutes) — is shown from GitHub instead of reading "broken link".
+function thumbFallback(img, onFail) {
+  let u = null;
+  try { u = new URL(img.src); } catch (_) { /* not a URL */ }
+  if (u && u.origin === location.origin && u.pathname.startsWith('/assets/') && !img.dataset.fromRepo) {
+    img.dataset.fromRepo = '1';
+    img.crossOrigin = 'anonymous';
+    img.src = 'https://raw.githubusercontent.com/chowpeijunn/portfolio/main' + u.pathname;
+    return;
+  }
+  if (onFail === 'hide') img.style.display = 'none';
+  else if (onFail === 'broken') img.outerHTML = '<div class="thumb-preview-placeholder">broken link</div>';
+}
+
+// Git's id for a file's bytes — the "sha" GitHub lists for each file — so a picture
+// already in the library can be recognised before uploading it again.
+async function gitBlobSha(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const head = new TextEncoder().encode(`blob ${bytes.length}\0`);
+  const all = new Uint8Array(head.length + bytes.length);
+  all.set(head); all.set(bytes, head.length);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-1', all));
+  return Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// The thumbnail library as GitHub has it right now: [{ name, sha }], or null.
+async function listThumbsOnGitHub() {
+  const headers = { Accept: 'application/vnd.github.v3+json' };
+  if (getGhToken()) headers.Authorization = `token ${getGhToken()}`;
+  try {
+    const r = await fetch('https://api.github.com/repos/chowpeijunn/portfolio/contents/assets/thumbs?ref=main&t=' + Date.now(), { headers, cache: 'no-store' });
+    if (!r.ok) return null;
+    return (await r.json()).filter(f => f.type === 'file').map(f => ({ name: f.name, sha: f.sha }));
+  } catch (_) { return null; }
+}
 
 function waitFor(el, ev, ms) {
   return new Promise((resolve, reject) => {
@@ -3069,6 +3133,7 @@ async function captureFrameThumb() {
     stage(50, `Uploading… (${Math.round(blob.size / 1024)} KB)`);
     await githubPut(uploadPath, base64, name);
     if (!thumbFiles.includes(name)) thumbFiles.unshift(name);
+    _thumbLocalUrls[uploadPath] = URL.createObjectURL(blob);
     // Assign to the PINNED project — NOT pickThumb(), which reads the live
     // selectedIdx and would land on the wrong project if the user switched.
     p.thumb = uploadPath;
