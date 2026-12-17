@@ -2659,12 +2659,14 @@
         {
           "label": "Sonic Waves distortion effect",
           "start": "15.332",
-          "end": "19.549"
+          "end": "19.549",
+          "clipFile": "assets/clips/cny-lock-n-loaded-0.mp4"
         },
         {
           "label": "Skin touchups and cleanup",
           "start": "20.875",
-          "end": "25.676"
+          "end": "25.676",
+          "clipFile": "assets/clips/cny-lock-n-loaded-1.mp4"
         }
       ]
     }
