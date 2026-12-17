@@ -196,6 +196,12 @@ const FF_CORE = ['ffmpeg-core.js', 'text/javascript', 'sha384-9KlAmgHu5wDqdgQvFh
 const FF_WASM = ['ffmpeg-core.wasm', 'application/wasm', 'sha384-U1VDhkPYrM3wTCT4/vjSpSsKqG/UjljYrYCI4hBSJ02svbCkxuCi6U6u/peg5vpW'];
 const ENGINES = Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 4) / 3)));
 const ENGINE_FPS_1080 = 22;   // measured: one engine decodes ~22 fps of 1080p ProRes on an M-series Mac
+// Never hang silently: if the engine doesn't start or stops answering, say so.
+const withTimeout = (p, ms, msg) => {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(msg)), ms); })]).finally(() => clearTimeout(t));
+};
+const ENGINE_STUCK = "The ProRes engine didn't respond. Reload the page and try again — or right-click the file in Finder → Quick Actions → Convert to MP4.";
 let engineFiles = null;
 function engineUrls() {
   engineFiles ??= (async () => {
@@ -232,7 +238,7 @@ class ProResDecoder extends CustomVideoDecoder {
       liveEngines.add(ff);
       const eng = { ff, log: [], tail: Promise.resolve() };
       ff.on('log', ({ message }) => { eng.log.push(message); if (eng.log.length > 6) eng.log.shift(); });
-      await ff.load({ coreURL, wasmURL });
+      await withTimeout(ff.load({ coreURL, wasmURL }), 30_000, ENGINE_STUCK);
       await ff.createDir('/in');
       await ff.mount('WORKERFS', { files: [job.file] }, '/in');   // reads the file in place, no copy
       return eng;
@@ -259,9 +265,9 @@ class ProResDecoder extends CustomVideoDecoder {
     const seek = k ? ['-ss', Math.max(0, k * this.n * this.fd - this.fd / 4).toFixed(6)] : [];
     // ProRes 4444 can carry transparency, which MP4 can't — premultiply so it turns black, not garbage.
     const vf = [`scale=${w}:${h}:flags=bicubic`, ...(alpha ? ['premultiply=inplace=1'] : []), 'format=yuv420p'].join(',');
-    const rc = await eng.ff.exec(['-hide_banner', '-nostdin', ...seek, '-i', `/in/${file.name}`,
+    const rc = await withTimeout(eng.ff.exec(['-hide_banner', '-nostdin', ...seek, '-i', `/in/${file.name}`,
       '-map', '0:v:0', '-an', '-sn', '-dn', '-frames:v', String(this.n), '-vf', vf,
-      '-fps_mode', 'passthrough', '-f', 'rawvideo', '-y', out]);
+      '-fps_mode', 'passthrough', '-f', 'rawvideo', '-y', out]), 180_000, ENGINE_STUCK);
     if (rc !== 0) throw new Error(`The ProRes engine couldn't read this file (${eng.log.filter(l => !/^\s*$/.test(l)).slice(-2).join(' ').slice(0, 200)})`);
     const buf = await eng.ff.readFile(out);
     await eng.ff.deleteFile(out);
