@@ -2669,6 +2669,32 @@
           "clipFile": "assets/clips/cny-lock-n-loaded-1.mp4"
         }
       ]
+    },
+    {
+      "slot": "after",
+      "title": "Kelvin + Wendy",
+      "category": "weddings",
+      "tags": [
+        "weddings"
+      ],
+      "thumb": "assets/thumbs/kelvin--wendy-auto-mxtttxp3.jpg",
+      "video": "https://youtu.be/XD6RV6q_LdA",
+      "client": "Annabel Law Productions",
+      "credits": [
+        [
+          "Work",
+          "1st Videographer | Editor"
+        ],
+        [
+          "Production",
+          "Annabel Law Productions"
+        ]
+      ],
+      "year": "2026",
+      "sourceVideos": [
+        "assets/sources/compressed_fde_kelvin--wendy.mp4"
+      ],
+      "sourceVideo": "assets/sources/compressed_fde_kelvin--wendy.mp4"
     }
   ],
   "categoryDefaults": {
