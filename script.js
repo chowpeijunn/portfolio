@@ -127,6 +127,14 @@ function formatBlurb(text) {
   return esc.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
 }
 
+// Copyright runs from 2021 (joined AIB, where the portfolio's work starts) to the current year.
+const COPYRIGHT_FROM = 2021;
+{
+  const el = document.querySelector('.intro-copy');
+  const now = new Date().getFullYear();
+  if (el) el.textContent = `© ${now > COPYRIGHT_FROM ? `${COPYRIGHT_FROM}–${now}` : COPYRIGHT_FROM} Chow Pei Jun`;
+}
+
 const _dataReady = fetch('data.json?t=' + Date.now(), { cache: 'no-store' })
   .then(r => r.json())
   .then(data => {
