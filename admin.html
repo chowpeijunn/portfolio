@@ -124,16 +124,9 @@ body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg);
   background: var(--surface2); border: 1px solid var(--border);
   border-radius: 20px; padding: 3px 10px; font-size: 11px; cursor: default;
 }
-/* Colour-coded by category (matches sidebar filter + badges) */
-.tag-weddings  { color: #c084fc; }
-.tag-branded { color: #86efac; }
-.tag-events    { color: #93c5fd; }
-.tag-tvc       { color: #fca5a5; }
-.tag-chip.active { border-color: currentColor; font-weight: 600; }
-.tag-weddings.active  { background: #2a1a2a; }
-.tag-branded.active { background: #1a2a1a; }
-.tag-events.active    { background: #1a1a2a; }
-.tag-tvc.active       { background: #2a1a1a; }
+/* Colour-coded by category (matches sidebar filter + badges); --c is set per chip */
+.tag-chip { color: var(--c, var(--muted)); }
+.tag-chip.active { border-color: currentColor; font-weight: 600; background: color-mix(in srgb, var(--c, #888) 13%, #111); }
 .tag-chip input[type=checkbox] { display: none; }
 
 /* Thumbnail picker */
@@ -395,19 +388,21 @@ body.clip-reordering, body.clip-reordering * { cursor: grabbing !important; user
   font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
   padding: 2px 6px; border-radius: 3px;
 }
-.cat-weddings { background: #2a1a2a; color: #c084fc; }
-.cat-branded { background: #1a2a1a; color: #86efac; }
-.cat-events { background: #1a1a2a; color: #93c5fd; }
-.cat-tvc { background: #2a1a1a; color: #fca5a5; }
+.cat-badge { color: var(--c, var(--muted)); background: color-mix(in srgb, var(--c, #888) 13%, #111); }
+
+/* Categories editor (sidebar) */
+.cat-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.cat-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--c); }
+.cat-row input { flex: 1; min-width: 0; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; color: var(--text); font-size: 12px; outline: none; }
+.cat-row input:focus { border-color: var(--accent); }
+.cat-count { font-size: 10px; color: var(--muted); min-width: 22px; text-align: right; }
+.cat-del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px; }
+.cat-del:hover { color: #fca5a5; }
 
 /* Sidebar category filter chips — always colour-coded, filled when active */
 .sidebar-filters { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .sf-chip { font-size: 11px; padding: 3px 9px; border-radius: 20px; border: 1px solid var(--border); background: transparent; cursor: pointer; transition: all 0.12s; }
-.sf-all { color: var(--muted); }
-.sf-weddings { color: #c084fc; }
-.sf-branded { color: #86efac; }
-.sf-events { color: #93c5fd; }
-.sf-tvc { color: #fca5a5; }
+.sf-chip { color: var(--c, var(--muted)); }
 .sf-chip:hover { border-color: currentColor; }
 .sf-chip.active { border-color: currentColor; background: rgba(255,255,255,0.07); font-weight: 600; }
 
@@ -563,10 +558,6 @@ body.clip-reordering, body.clip-reordering * { cursor: grabbing !important; user
       <span>View:</span>
       <select id="arrangeScope" onchange="setArrangeScope(this.value)" style="background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:4px 8px;font-size:12px;">
         <option value="main">Main page (all)</option>
-        <option value="weddings">Weddings</option>
-        <option value="branded">Branded Content</option>
-        <option value="events">Events</option>
-        <option value="tvc">TVC</option>
       </select>
     </div>
     <div class="grid-col-controls">
@@ -615,12 +606,19 @@ body.clip-reordering, body.clip-reordering * { cursor: grabbing !important; user
         <div style="font-size:10px;color:var(--muted);margin-top:4px;line-height:1.4;">The text in the card at the bottom of the site. Put <b>**double stars**</b> around words to bold them. Click Save to publish.</div>
       </details>
     </div>
+    <div style="padding:8px 12px;border-bottom:1px solid var(--border);">
+      <details id="categoriesBox">
+        <summary style="font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;">Categories</summary>
+        <div id="categoryRows"></div>
+        <div class="cat-row" style="margin-top:8px;">
+          <input id="newCategoryInput" type="text" placeholder="New category name…" onkeydown="if(event.key==='Enter'){event.preventDefault();addCategory();}">
+          <button class="btn btn-ghost btn-sm" onclick="addCategory()">+ Add</button>
+        </div>
+        <div style="font-size:10px;color:var(--muted);margin-top:6px;line-height:1.4;">Type over a name to rename it everywhere on the site — shared filter links keep working. A new category appears on the site once a visible project is tagged with it. Click Save to publish.</div>
+      </details>
+    </div>
     <div class="sidebar-filters" id="sidebarFilters">
       <button class="sf-chip sf-all active" data-cat="" onclick="setCategoryFilter('')">All</button>
-      <button class="sf-chip sf-weddings"  data-cat="weddings"  onclick="setCategoryFilter('weddings')">Weddings</button>
-      <button class="sf-chip sf-branded" data-cat="branded" onclick="setCategoryFilter('branded')">Branded Content</button>
-      <button class="sf-chip sf-events"    data-cat="events"    onclick="setCategoryFilter('events')">Events</button>
-      <button class="sf-chip sf-tvc"       data-cat="tvc"       onclick="setCategoryFilter('tvc')">TVC</button>
     </div>
     <div class="project-list" id="projectList"></div>
     <div class="add-btn-row">
@@ -641,11 +639,26 @@ body.clip-reordering, body.clip-reordering * { cursor: grabbing !important; user
 <!-- THUMB PICKER (hidden grid, toggled per project) -->
 
 <script>
-const CATEGORIES = ['weddings', 'branded', 'events', 'tvc'];
-const ALL_TAGS = ['weddings', 'branded', 'events', 'tvc'];
-// Categories whose visitor/admin label differs from the stored value.
-const CATEGORY_DISPLAY = { branded: 'Branded Content', tvc: 'TVC' };
-const catDisplayName = c => CATEGORY_DISPLAY[c] || (c ? c.charAt(0).toUpperCase() + c.slice(1) : c);
+// Categories live in data.categories as [{ id, label, color, aliases }].
+// - id never changes once made: projects' category/tags, per-filter layouts and
+//   the site's filter matching all key off it, so a rename can't orphan anything.
+// - label is what visitors see; renaming only touches this.
+// - aliases: link slugs of earlier names, so filter links already sent out keep working.
+const DEFAULT_CATEGORIES = [
+  { id: 'weddings', label: 'Weddings',        color: '#c084fc' },
+  { id: 'branded',  label: 'Branded Content', color: '#86efac' },
+  { id: 'events',   label: 'Events',          color: '#93c5fd' },
+  { id: 'tvc',      label: 'TVC',             color: '#fca5a5' },
+];
+const CATEGORY_PALETTE = ['#fcd34d', '#5eead4', '#f9a8d4', '#fdba74', '#a5b4fc', '#bef264', '#67e8f9', '#d8b4fe'];
+let CATEGORIES = DEFAULT_CATEGORIES.map(c => c.id);   // ids, rebuilt by syncCategoryIds()
+let ALL_TAGS = CATEGORIES.slice();
+const catList = () => (data && Array.isArray(data.categories) && data.categories.length) ? data.categories : DEFAULT_CATEGORIES;
+const catById = id => catList().find(c => c.id === id);
+const catDisplayName = c => (catById(c) || {}).label || (c ? c.charAt(0).toUpperCase() + c.slice(1) : c);
+const catColor = c => (catById(c) || {}).color || '#9ca3af';
+const catSlug = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+function syncCategoryIds() { CATEGORIES = catList().map(c => c.id); ALL_TAGS = CATEGORIES.slice(); }
 
 let data = null;
 let thumbFiles = [];
@@ -706,6 +719,9 @@ async function init() {
   if (showreelVideoInput) showreelVideoInput.value = data.showreelVideo || '';
   const footerBlurbInput = document.getElementById('footerBlurbInput');
   if (footerBlurbInput) footerBlurbInput.value = data.footerBlurb ?? DEFAULT_FOOTER_BLURB;
+  if (!Array.isArray(data.categories) || !data.categories.length) data.categories = DEFAULT_CATEGORIES.map(c => ({ ...c }));
+  syncCategoryIds();
+  renderCategoryUI();
   renderList();
   updateCount();
 }
@@ -726,7 +742,124 @@ function filterList(q) {
 }
 
 function catBadge(cat) {
-  return `<span class="cat-badge cat-${cat}">${catDisplayName(cat)}</span>`;
+  return `<span class="cat-badge" style="--c:${catColor(cat)}">${esc(catDisplayName(cat))}</span>`;
+}
+
+function tagChipsHtml(p) {
+  return ALL_TAGS.map(t => {
+    const active = (p.tags || []).includes(t);
+    return `<label class="tag-chip ${active ? 'active' : ''}" style="--c:${catColor(t)}">
+      <input type="checkbox" ${active ? 'checked' : ''} onchange="toggleTag('${t}', this.checked)"> ${esc(catDisplayName(t))}
+    </label>`;
+  }).join('');
+}
+
+// ── CATEGORIES (sidebar editor, filter chips, Arrange dropdown) ──
+function categoryUseCount(id) {
+  return data.projects.filter(p => p.category === id || (Array.isArray(p.tags) && p.tags.map(t => String(t).trim().toLowerCase()).includes(id))).length;
+}
+
+// Chips, dropdown and open editor tags — safe to call while a name is being typed.
+function refreshCategoryLabels() {
+  const box = document.getElementById('sidebarFilters');
+  if (box) {
+    box.innerHTML = `<button class="sf-chip sf-all ${categoryFilter ? '' : 'active'}" data-cat="" onclick="setCategoryFilter('')">All</button>` +
+      catList().map(c => `<button class="sf-chip ${categoryFilter === c.id ? 'active' : ''}" data-cat="${esc(c.id)}" style="--c:${c.color}" onclick="setCategoryFilter('${c.id}')">${esc(c.label)}</button>`).join('');
+  }
+  const sel = document.getElementById('arrangeScope');
+  if (sel) {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="main">Main page (all)</option>' +
+      catList().map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('');
+    sel.value = catById(cur) ? cur : 'main';
+  }
+  const tagsRow = document.querySelector('.tags-row');
+  if (tagsRow && selectedIdx !== null && data.projects[selectedIdx]) tagsRow.innerHTML = tagChipsHtml(data.projects[selectedIdx]);
+}
+
+function renderCategoryUI() {
+  const rows = document.getElementById('categoryRows');
+  if (rows) {
+    rows.innerHTML = catList().map(c => {
+      const n = categoryUseCount(c.id);
+      const del = n === 0
+        ? `<button class="cat-del" title="Remove (no projects use it)" onclick="removeCategory('${c.id}')">×</button>`
+        : `<span class="cat-del" style="visibility:hidden">×</span>`;
+      return `<div class="cat-row">
+        <span class="cat-dot" style="--c:${c.color}"></span>
+        <input type="text" value="${esc(c.label)}" data-id="${esc(c.id)}"
+          onfocus="this.dataset.was=this.value"
+          oninput="renameCategory('${c.id}', this.value)"
+          onchange="commitCategoryRename('${c.id}', this)">
+        <span class="cat-count" title="Projects in this category">${n}</span>${del}
+      </div>`;
+    }).join('');
+  }
+  refreshCategoryLabels();
+}
+
+function renameCategory(id, value) {
+  const c = catById(id);
+  if (!c || !value.trim()) return;      // an empty box is put back on blur
+  c.label = value.trim();
+  refreshCategoryLabels();
+  renderList();
+}
+
+function commitCategoryRename(id, input) {
+  const c = catById(id);
+  if (!c) return;
+  const was = (input.dataset.was || '').trim();
+  const now = input.value.trim();
+  const clash = catList().some(x => x.id !== id && x.label.toLowerCase() === now.toLowerCase());
+  if (!now || clash) {
+    if (clash) alert(`There's already a category called "${now}".`);
+    c.label = was || c.label;
+    input.value = c.label;
+    refreshCategoryLabels();
+    renderList();
+    return;
+  }
+  // Remember the old name's link slug so ?filter=<old-name> links still open this filter.
+  const oldSlug = catSlug(was);
+  if (oldSlug && oldSlug !== catSlug(now) && oldSlug !== c.id) {
+    c.aliases = Array.isArray(c.aliases) ? c.aliases : [];
+    if (!c.aliases.includes(oldSlug)) c.aliases.push(oldSlug);
+  }
+  input.dataset.was = now;
+}
+
+function addCategory() {
+  const input = document.getElementById('newCategoryInput');
+  const label = (input.value || '').trim();
+  if (!label) { input.focus(); return; }
+  if (catList().some(c => c.label.toLowerCase() === label.toLowerCase())) { alert(`There's already a category called "${label}".`); return; }
+  // id from the name, kept clear of existing ids and any old tag a project still carries
+  // (so a new category never silently pulls in projects).
+  const taken = new Set(['main', ...catList().map(c => c.id), ...catList().flatMap(c => c.aliases || [])]);
+  data.projects.forEach(p => (Array.isArray(p.tags) ? p.tags : []).forEach(t => taken.add(String(t).trim().toLowerCase())));
+  const base = catSlug(label) || 'category';
+  let id = base, n = 2;
+  while (taken.has(id)) id = `${base}-${n++}`;
+  const used = new Set(catList().map(c => c.color));
+  const color = CATEGORY_PALETTE.find(col => !used.has(col)) || CATEGORY_PALETTE[catList().length % CATEGORY_PALETTE.length];
+  data.categories.push({ id, label, color });
+  input.value = '';
+  syncCategoryIds();
+  renderCategoryUI();
+  renderList();
+}
+
+function removeCategory(id) {
+  const c = catById(id);
+  if (!c || categoryUseCount(id) > 0) return;
+  if (!confirm(`Remove the "${c.label}" category? No projects use it.`)) return;
+  data.categories = data.categories.filter(x => x.id !== id);
+  if (data.filterLayouts) delete data.filterLayouts[id];
+  if (categoryFilter === id) categoryFilter = '';
+  syncCategoryIds();
+  renderCategoryUI();
+  renderList();
 }
 
 function renderList() {
@@ -734,7 +867,7 @@ function renderList() {
   list.innerHTML = '';
   data.projects.forEach((p, i) => {
     if (categoryFilter && p.category !== categoryFilter) return;
-    if (filterQuery && !p.title.toLowerCase().includes(filterQuery) && !p.category.includes(filterQuery)) return;
+    if (filterQuery && !p.title.toLowerCase().includes(filterQuery) && !(p.category || '').includes(filterQuery) && !String(catDisplayName(p.category) || '').toLowerCase().includes(filterQuery)) return;
 
     const item = document.createElement('div');
     item.className = 'project-item' + (i === selectedIdx ? ' active' : '') + (dirty.has(i) ? ' dirty' : '') + (p.hidden ? ' is-hidden' : '');
@@ -808,12 +941,7 @@ function renderEditor() {
   }
   const p = data.projects[selectedIdx];
 
-  const tagsHtml = ALL_TAGS.map(tag => {
-    const active = (p.tags || []).includes(tag);
-    return `<label class="tag-chip tag-${tag} ${active ? 'active' : ''}">
-      <input type="checkbox" ${active ? 'checked' : ''} onchange="toggleTag('${tag}', this.checked)"> ${catDisplayName(tag)}
-    </label>`;
-  }).join('');
+  const tagsHtml = tagChipsHtml(p);
 
   const creditsHtml = (p.credits || []).map((c, ci) => creditRowHtml(c, ci)).join('');
   const videosHtml = (p.videos || []).map((v, vi) => videoRowHtml(v, vi)).join('');
@@ -1158,14 +1286,8 @@ function toggleTag(tag, checked) {
   markDirty();
   // Re-render tags row so active state updates visually
   const tagsRow = document.querySelector('.tags-row');
-  if (tagsRow) {
-    tagsRow.innerHTML = ALL_TAGS.map(t => {
-      const active = (p.tags || []).includes(t);
-      return `<label class="tag-chip tag-${t} ${active ? 'active' : ''}">
-        <input type="checkbox" ${active ? 'checked' : ''} onchange="toggleTag('${t}', this.checked)"> ${catDisplayName(t)}
-      </label>`;
-    }).join('');
-  }
+  if (tagsRow) tagsRow.innerHTML = tagChipsHtml(p);
+  renderCategoryUI();   // project counts (and whether a category can be removed) changed
 }
 
 function applyThumbUrl(val) {
@@ -2393,8 +2515,8 @@ function addProject() {
   const newProject = {
     slot: 'after',
     title: 'New Project',
-    category: 'weddings',
-    tags: ['weddings'],
+    category: CATEGORIES[0] || 'weddings',
+    tags: [CATEGORIES[0] || 'weddings'],
     thumb: '',
     video: '',
     client: '',
@@ -2406,6 +2528,7 @@ function addProject() {
   renderList();
   renderEditor();
   updateCount();
+  renderCategoryUI();
 }
 
 function deleteProject() {
@@ -2418,6 +2541,7 @@ function deleteProject() {
   renderList();
   renderEditor();
   updateCount();
+  renderCategoryUI();
 }
 
 // ── SAVE ──────────────────────────────────────────────────

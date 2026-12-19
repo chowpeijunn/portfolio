@@ -22,13 +22,37 @@ function getYouTubeThumbnail(url) {
   return id ? `https://img.youtube.com/vi/${id}/mqdefault.jpg` : '';
 }
 
-// Display names for categories where the label shown to visitors differs from the
-// internal value stored in data.json (kept as-is so the admin's tag→category sync
-// and existing tags keep working). Falls back to a simple capitalisation.
-const CATEGORY_LABELS = { branded: 'Branded Content', tvc: 'TVC' };
+// Categories come from data.json (edited in the admin): [{ id, label, aliases }].
+// The id is fixed and is what projects store; the label is what visitors see.
+// These defaults are used until data.json loads, or if it has no list yet.
+let CATEGORIES = [
+  { id: 'weddings', label: 'Weddings' },
+  { id: 'branded',  label: 'Branded Content' },
+  { id: 'events',   label: 'Events' },
+  { id: 'tvc',      label: 'TVC' },
+];
 function categoryLabel(cat) {
   cat = cat || '';
-  return CATEGORY_LABELS[cat] || (cat.charAt(0).toUpperCase() + cat.slice(1));
+  const c = CATEGORIES.find(x => x.id === cat);
+  return c ? c.label : (cat.charAt(0).toUpperCase() + cat.slice(1));
+}
+const catSlug = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+// One hub button per category that has at least one visible project, in admin order.
+function renderFilterButtons(projects) {
+  const box = document.querySelector('#centerHub .hub-filters');
+  if (!box) return;
+  const visible = projects.filter(p => !p.hidden);
+  const used = c => visible.some(p => p.category === c.id ||
+    (Array.isArray(p.tags) && p.tags.some(t => String(t).trim().toLowerCase() === c.id)));
+  box.innerHTML = '';
+  CATEGORIES.filter(used).forEach(c => {
+    const b = document.createElement('button');
+    b.className = 'hub-filter-btn';
+    b.dataset.filter = c.id;
+    b.textContent = c.label;
+    box.appendChild(b);
+  });
 }
 
 // Full source videos (assets/sources/) live in GitHub only — shipping ~2 GB of them
@@ -37,20 +61,23 @@ function categoryLabel(cat) {
 const isFullSource = src => /^assets\/sources\//.test(src || '');
 const previewForSource = src => isFullSource(src) ? src.replace(/^assets\/sources\//, 'assets/previews/') : (src || '');
 
-// Shareable filter links (?filter=weddings). Friendly slugs in the URL map to the
-// internal filter values, so a link stays readable (e.g. ?filter=branded-content).
-const FILTER_SLUGS = { weddings: 'weddings', branded: 'branded-content', events: 'events', tvc: 'tvc' };
-const SLUG_TO_FILTER = { weddings: 'weddings', 'branded-content': 'branded', branded: 'branded', events: 'events', tvc: 'tvc' };
+// Shareable filter links (?filter=weddings). The URL carries the category's current
+// name as a slug (e.g. ?filter=branded-content); its fixed id and any earlier names
+// (aliases, recorded by the admin on rename) open the same filter, so old links work.
 function getUrlFilter() {
   try {
-    const s = (new URLSearchParams(location.search).get('filter') || '').toLowerCase().trim();
-    return SLUG_TO_FILTER[s] || null;
+    const s = catSlug(new URLSearchParams(location.search).get('filter') || '');
+    if (!s) return null;
+    const c = CATEGORIES.find(x => x.id === s || catSlug(x.label) === s) ||
+              CATEGORIES.find(x => Array.isArray(x.aliases) && x.aliases.includes(s));
+    return c ? c.id : null;
   } catch (_) { return null; }
 }
 function syncFilterUrl(category) {
   try {
     const url = new URL(location.href);
-    if (category) url.searchParams.set('filter', FILTER_SLUGS[category] || category);
+    const c = CATEGORIES.find(x => x.id === category);
+    if (category) url.searchParams.set('filter', (c && catSlug(c.label)) || category);
     else url.searchParams.delete('filter');
     history.replaceState(null, '', url);
   } catch (_) { /* history/URL unavailable — ignore */ }
@@ -139,6 +166,10 @@ const _dataReady = fetch('data.json?t=' + Date.now(), { cache: 'no-store' })
   .then(r => r.json())
   .then(data => {
     window._filterLayouts = data.filterLayouts || {};
+    if (Array.isArray(data.categories) && data.categories.length) {
+      CATEGORIES = data.categories.filter(c => c && c.id && c.label);
+    }
+    renderFilterButtons(data.projects);
     renderCards(data.projects);
     // Propagate showreel URL to the button
     const showreelBtn = document.getElementById('showreelBtn');
