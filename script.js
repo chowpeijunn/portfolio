@@ -121,6 +121,12 @@ function renderCards(projects) {
 
 // Fetch project data immediately so cards are ready before the loader finishes.
 // Cache-bust so freshly published edits (e.g. a new Year) show without a hard refresh.
+// Admin text → safe HTML: escape everything, then **word** → bold and line breaks → <br>.
+function formatBlurb(text) {
+  const esc = text.trim().replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return esc.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+}
+
 const _dataReady = fetch('data.json?t=' + Date.now(), { cache: 'no-store' })
   .then(r => r.json())
   .then(data => {
@@ -132,6 +138,9 @@ const _dataReady = fetch('data.json?t=' + Date.now(), { cache: 'no-store' })
     if (showreelBtn && data.showreelVideo) showreelBtn.dataset.directVideo = data.showreelVideo;
     const showreelCopyEl = document.getElementById('showreelCopy');
     if (showreelCopyEl && data.showreelCopy) showreelCopyEl.textContent = data.showreelCopy;
+    // Footer blurb from the admin ("Footer blurb"); the copy in index.html is the fallback.
+    const blurbEl = document.querySelector('#introCard .intro-text');
+    if (blurbEl && typeof data.footerBlurb === 'string' && data.footerBlurb.trim()) blurbEl.innerHTML = formatBlurb(data.footerBlurb);
     // Cards are now in the DOM — safe to compute hub centering
     if (window._updateHubSpan) window._updateHubSpan();
     initHoverToPlay();

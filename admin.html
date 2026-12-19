@@ -604,6 +604,17 @@ body.clip-reordering, body.clip-reordering * { cursor: grabbing !important; user
         onfocus="this.style.borderColor='var(--accent)'"
         onblur="this.style.borderColor='var(--border)'" />
     </div>
+    <div style="padding:8px 12px;border-bottom:1px solid var(--border);">
+      <details id="footerBlurbBox">
+        <summary style="font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;">Footer blurb</summary>
+        <textarea id="footerBlurbInput" rows="7"
+          style="width:100%;margin-top:6px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:6px 10px;color:var(--text);font:inherit;font-size:12px;line-height:1.5;outline:none;resize:vertical;"
+          oninput="data.footerBlurb = this.value;"
+          onfocus="this.style.borderColor='var(--accent)'"
+          onblur="this.style.borderColor='var(--border)'"></textarea>
+        <div style="font-size:10px;color:var(--muted);margin-top:4px;line-height:1.4;">The text in the card at the bottom of the site. Put <b>**double stars**</b> around words to bold them. Click Save to publish.</div>
+      </details>
+    </div>
     <div class="sidebar-filters" id="sidebarFilters">
       <button class="sf-chip sf-all active" data-cat="" onclick="setCategoryFilter('')">All</button>
       <button class="sf-chip sf-weddings"  data-cat="weddings"  onclick="setCategoryFilter('weddings')">Weddings</button>
@@ -649,6 +660,9 @@ function getAdminSecret() {
   return localStorage.getItem('adminSecret') || '';
 }
 
+// The site's built-in footer blurb (index.html) — shown in the admin until a custom one is saved.
+const DEFAULT_FOOTER_BLURB = "**PJ**, a Singapore-based creative who connects the dots between creative work and the operational reality of getting it made. She builds structure where there isn't any, and holds it together when things get complicated. She works across video, motion, and visual content, with AI fused into her operations. Open for work.";
+
 // Load data.json for editing. The deployed /data.json lags a publish by the
 // Vercel deploy time (~30–60s), so a just-added or just-edited project can look
 // like it vanished after Save + refresh. When a token is present we read straight
@@ -690,6 +704,8 @@ async function init() {
   if (showreelCopyInput) showreelCopyInput.value = data.showreelCopy || '';
   const showreelVideoInput = document.getElementById('showreelVideoInput');
   if (showreelVideoInput) showreelVideoInput.value = data.showreelVideo || '';
+  const footerBlurbInput = document.getElementById('footerBlurbInput');
+  if (footerBlurbInput) footerBlurbInput.value = data.footerBlurb ?? DEFAULT_FOOTER_BLURB;
   renderList();
   updateCount();
 }
