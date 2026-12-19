@@ -2573,7 +2573,19 @@
         "assets/sources/compressed_subless_261106_swda_rank-and-file_47s_16x9_digital_master.mp4"
       ],
       "sourceVideo": "assets/sources/compressed_subless_261106_swda_rank-and-file_47s_16x9_digital_master.mp4",
-      "year": "2026"
+      "year": "2026",
+      "clips": [
+        {
+          "label": "Wipe Transition",
+          "start": "29.099",
+          "end": "36.412"
+        },
+        {
+          "label": "Digital Transformation",
+          "start": "37.992",
+          "end": "40.305"
+        }
+      ]
     },
     {
       "slot": "after",
