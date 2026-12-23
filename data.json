@@ -2704,6 +2704,30 @@
         "assets/sources/compressed_fde_kelvin--wendy.mp4"
       ],
       "sourceVideo": "assets/sources/compressed_fde_kelvin--wendy.mp4"
+    },
+    {
+      "slot": "after",
+      "title": "Shopee CNY 2027",
+      "category": "weddings",
+      "tags": [
+        "weddings",
+        "tvc"
+      ],
+      "thumb": "assets/thumbs/whatsapp-image-2026-12-23-at-10.42.04.jpg",
+      "video": "",
+      "client": "Shopee",
+      "credits": [
+        [
+          "Work",
+          "Online | Partial VFX Supervision | Online"
+        ],
+        [
+          "Production",
+          "Abundant Productions"
+        ]
+      ],
+      "year": "2026",
+      "hidden": true
     }
   ],
   "categoryDefaults": {
@@ -2799,5 +2823,27 @@
       "hubBefore": 12
     }
   },
-  "footerBlurb": "**PJ**, a creative based in Singapore. She works across video, motion and visual storytelling, bringing together a creative eye and an understanding of what it takes to see a production through. Her approach to generative AI goes beyond prompting, drawing on her knowledge of composition, lighting and motion to refine and integrate generated assets into footage. She is curious about new ways of creating, while recognising when conventional production methods remain the better choice. Open for work."
+  "footerBlurb": "**PJ**, a creative based in Singapore. She works across video, motion and visual storytelling, bringing together a creative eye and an understanding of what it takes to see a production through. Her approach to generative AI goes beyond prompting, drawing on her knowledge of composition, lighting and motion to refine and integrate generated assets into footage. She is curious about new ways of creating, while recognising when conventional production methods remain the better choice. Open for work.",
+  "categories": [
+    {
+      "id": "weddings",
+      "label": "Weddings",
+      "color": "#c084fc"
+    },
+    {
+      "id": "branded",
+      "label": "Branded Content",
+      "color": "#86efac"
+    },
+    {
+      "id": "events",
+      "label": "Events",
+      "color": "#93c5fd"
+    },
+    {
+      "id": "tvc",
+      "label": "TVC",
+      "color": "#fca5a5"
+    }
+  ]
 }
