@@ -2731,22 +2731,26 @@
         {
           "label": "AI Background + Particle Gen Comp",
           "start": "5.717",
-          "end": "14.636"
+          "end": "14.636",
+          "clipFile": "assets/clips/shopee-cny-2027-0.mp4"
         },
         {
           "label": "AI Goat Replacement",
           "start": "22.882",
-          "end": "26.502"
+          "end": "26.502",
+          "clipFile": "assets/clips/shopee-cny-2027-1.mp4"
         },
         {
           "label": "AI Background Comp",
           "start": "26.549",
-          "end": "33.336"
+          "end": "33.336",
+          "clipFile": "assets/clips/shopee-cny-2027-2.mp4"
         },
         {
           "label": "Split Screen animation + AI Particle Gen Comp",
           "start": "16.013",
-          "end": "22.737"
+          "end": "22.737",
+          "clipFile": "assets/clips/shopee-cny-2027-3.mp4"
         }
       ],
       "sourceVideos": [
