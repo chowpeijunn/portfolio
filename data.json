@@ -2726,7 +2726,18 @@
         ]
       ],
       "year": "2026",
-      "hidden": true
+      "hidden": true,
+      "clips": [
+        {
+          "label": "AI Particle G",
+          "start": "",
+          "end": ""
+        }
+      ],
+      "sourceVideos": [
+        "assets/sources/compressed_261223_shopee-11-2027_60s_16x9_digital_master.mp4"
+      ],
+      "sourceVideo": "assets/sources/compressed_261223_shopee-11-2027_60s_16x9_digital_master.mp4"
     }
   ],
   "categoryDefaults": {
